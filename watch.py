@@ -20,6 +20,7 @@ import re
 import subprocess
 import time
 import sys
+from urllib.parse import urlencode
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -61,10 +62,14 @@ def extract_values(page, user):
       3. SVG/DOM text pairs as a last resort
     Everything seen is dumped to raw/ so a failed run is debuggable.
     """
-    url = (
-        f"{BASE.rsplit('/', 1)[0]}/questionData"
-        f"?email={user['email']}&quizSign={user['quizSign']}&questionId={QUESTION_ID}"
-    )
+    # quizSign is base64 and contains + / = - it MUST be percent-encoded,
+    # or '+' arrives at the server as a space and the signature is rejected.
+    query = urlencode({
+        "email": user["email"],
+        "quizSign": user["quizSign"],
+        "questionId": QUESTION_ID,
+    })
+    url = f"{BASE.rsplit('/', 1)[0]}/questionData?{query}"
 
     payload = page.evaluate(
         """async (u) => {
@@ -288,6 +293,7 @@ def main():
 
         assignment, values, payload = extract_values(page, user)
         status = payload["status"]
+        log(f"questionData -> HTTP {status}")
 
         if status in (401, 403):
             log(f"AUTH REJECTED (HTTP {status}). The server refused these credentials.")
