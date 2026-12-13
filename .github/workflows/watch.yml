@@ -1,0 +1,50 @@
+name: Watch for the GA6 chart
+
+on:
+  schedule:
+    # Every 5 minutes - the shortest interval GitHub Actions allows.
+    # Scheduled runs on busy shared runners can be delayed, so treat this
+    # as "roughly every 5-15 minutes" rather than a hard guarantee.
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+
+# Only one run at a time, and never cancel a run that may be mid-submission.
+concurrency:
+  group: ga6-chart-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright
+        run: |
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Poll, extract, publish and submit
+        env:
+          EXAM_USER: ${{ secrets.EXAM_USER }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python watch.py
+
+      - name: Keep the captures from this run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capture-${{ github.run_id }}
+          path: raw/
+          if-no-files-found: ignore
+          retention-days: 7
