@@ -18,6 +18,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import sys
 from pathlib import Path
 
@@ -81,6 +82,7 @@ def extract_values(page, user):
 
     if payload["status"] != 200:
         return None, None, payload
+
 
     data = payload["json"] or {}
     assignment = None
@@ -276,12 +278,32 @@ def main():
         page.evaluate("(u) => localStorage.setItem('user', JSON.stringify(u))", user)
         page.reload(wait_until="networkidle", timeout=60000)
 
-        assignment, values, payload = extract_values(page, user)
+        # Diagnostics that never reveal the signature itself.
+        sign = str(user.get("quizSign", ""))
+        parts = sign.split(".")
+        if len(parts) >= 2 and parts[1].isdigit():
+            age_h = (time.time() - int(parts[1])) / 3600
+            log(f"quizSign minted {age_h:.1f}h ago (version {parts[0]})")
+        log(f"JWT exp {'in the past' if user.get('exp', 0) < time.time() else 'still valid'}")
 
-        if payload["status"] != 200:
-            log(f"No chart open (HTTP {payload['status']}). Exiting quietly.")
+        assignment, values, payload = extract_values(page, user)
+        status = payload["status"]
+
+        if status in (401, 403):
+            log(f"AUTH REJECTED (HTTP {status}). The server refused these credentials.")
+            log(f"Server said: {payload['text'][:300]}")
+            browser.close()
+            sys.exit(f"EXAM_USER is not being accepted (HTTP {status}). Refresh the secret.")
+
+        if status == 404:
+            log("No chart open (HTTP 404). Exiting quietly.")
             browser.close()
             return
+
+        if status != 200:
+            log(f"Unexpected HTTP {status}: {payload['text'][:300]}")
+            browser.close()
+            sys.exit(f"Unexpected status {status}")
 
         log(f"CHART IS OPEN. assignment={assignment} values={len(values or {})}")
         if not values:
