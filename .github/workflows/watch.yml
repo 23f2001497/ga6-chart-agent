@@ -1,25 +1,28 @@
 name: Watch for the GA6 chart
 
+# The job stays alive and polls every 30s for ~5h40m, then exits.
+# Continuity comes from two independent mechanisms, so a failure of either
+# one still leaves the chart covered:
+#   1. Self-handoff: the last step dispatches the next run (needs CHAIN_PAT).
+#   2. The cron below, which queues behind the running job thanks to the
+#      concurrency group and starts the moment the current shift ends.
 on:
   schedule:
-    # Every 5 minutes - the shortest interval GitHub Actions allows.
-    # Scheduled runs on busy shared runners can be delayed, so treat this
-    # as "roughly every 5-15 minutes" rather than a hard guarantee.
-    - cron: "*/5 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch: {}
 
-# Only one run at a time, and never cancel a run that may be mid-submission.
 concurrency:
   group: ga6-chart-watch
   cancel-in-progress: false
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 355
 
     steps:
       - uses: actions/checkout@v4
@@ -34,11 +37,26 @@ jobs:
           python -m pip install --quiet playwright
           python -m playwright install --with-deps chromium
 
-      - name: Poll, extract, publish and submit
+      - name: Watch, extract, publish and submit
         env:
           EXAM_USER: ${{ secrets.EXAM_USER }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python watch.py
+
+      - name: Hand off to the next shift
+        if: always()
+        env:
+          # A PAT with Actions: read/write makes the chain self-sustaining.
+          # Without it this step is skipped and the cron above takes over.
+          GH_TOKEN: ${{ secrets.CHAIN_PAT }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No CHAIN_PAT set - relying on the cron to start the next shift."
+            exit 0
+          fi
+          gh workflow run watch.yml --repo "${{ github.repository }}" \
+            && echo "Next shift dispatched." \
+            || echo "Dispatch failed; the cron remains as the fallback."
 
       - name: Keep the captures from this run
         if: always()
