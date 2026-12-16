@@ -1,2 +1,43 @@
-Placeholder. The agent rewrites this file with the real extraction method
-at the same commit as report.json when the chart opens.
+HOW THESE NUMBERS WERE EXTRACTED
+================================
+
+Agent: watch.py in this repository, run by .github/workflows/watch.yml on
+GitHub-hosted runners. Each run stays alive and polls every 30
+seconds for just under six hours, then hands off to the next run, so the
+chart is caught whenever it opens.
+
+Procedure
+---------
+1. Poll the exam server for an open chart:
+      GET /questionData?email=<EMAIL>&quizSign=<SIGN>&questionId=q-night-chart-server
+   Closed, it answers 404 {"error":"No chart is currently available."}.
+   Credentials come from the EXAM_USER Actions secret and are never written
+   here. The quizSign is base64 and contains '+', '/' and '=', so the query
+   string is built with urlencode - a raw '+' would arrive as a space and the
+   signature would be rejected with 403.
+
+2. When it answers 200, read the series without any CSV:
+   a. Walk the returned JSON for keys matching /^D\d+$/ mapped to numbers.
+   b. If the JSON only points at a chart page, open that page in headless
+      Chromium and read the series straight out of the live charting library
+      instance - Chart.js `data.datasets[].data` against `data.labels`,
+      ECharts `getOption()` series against the category axis, or Plotly
+      `.data[].x/.y`. This reads the exact bound values rather than pixel
+      positions or tooltip text, so the figures are exact, not estimated.
+   c. Round each value to the nearest whole dollar.
+
+3. Write report.json as {"assignment": <id>, "values": {"D01": <int>, ...}},
+   commit it with README.md and this file in a single commit, and push.
+
+4. Submit the GitHub permalink pinned to that commit SHA by loading the GA6
+   page in the same browser and pressing "Submit and grade", so the page's
+   own code signs the submission (it signs with RSA-OAEP over a SHA-256
+   digest; letting the page do it avoids reimplementing that).
+
+Reproducing by hand
+-------------------
+    pip install playwright && playwright install chromium
+    EXAM_USER='<the user object from localStorage on the GA6 page>' \
+    GITHUB_REPOSITORY='23f2001497/ga6-chart-agent' MAX_RUNTIME_SECONDS=120 python watch.py
+
+Raw captures from the run that produced report.json are in raw/.

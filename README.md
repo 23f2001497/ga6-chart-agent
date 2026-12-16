@@ -1,11 +1,14 @@
 # GA6 - The chart without a CSV
 
-Agent that watches the TDS 2026-09 GA6 exam server for the chart question,
-extracts the revenue figures, publishes `report.json`, and submits the
-permalink - unattended, on GitHub's runners.
+Revenue figures extracted from the interactive chart served by the TDS
+2026-09 GA6 exam server, by an agent running continuously on GitHub Actions.
 
-`report.json`, `README.md` and `extract.txt` are rewritten by the agent at the
-moment the chart opens.
+- `report.json` - assignment id and the `date code -> whole dollars` map
+- `extract.txt` - how the numbers were obtained, reproducibly
+- `watch.py` - the agent that produced them
 
-No sign-in links, tokens or email addresses live in this repository.
+Assignment: `None`
+Dates extracted: 0
+
+No sign-in links, tokens or email addresses are stored in this repository.
 The exam session is held only in the `EXAM_USER` Actions secret.
